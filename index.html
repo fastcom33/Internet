@@ -30,7 +30,7 @@ input,textarea,select{width:100%;padding:9px;border:1px solid var(--b);border-ra
 const SUPABASE_URL='https://pxzhhpfnvawtksfopnsd.supabase.co';
 const SUPABASE_KEY='sb_publishable_OIznls2GWgp9N8QcO6-mtw_7UZ4N5wq';
 const CFG={biz:'Unlimited Home Internet',accName:'Fast Communication Sdn Bhd',wa:'https://wa.me/message/63F46RCL57PHJ1',qrImg:'payqr.png',
- prof:['1D','3D','7D','15D','30D','6M','12M','24M'],bonus:'BONUS7D'}; // MikroTik User Manager profile names, same order as the packages
+ prof:['1D','3D','7D','15D','30D','6M','12M','24M'],bonus:'BONUS7D',trial:'TRIAL7D'}; // MikroTik User Manager profile names, same order as the packages
 const INSTALL=80,DEPOSIT=250; // display only; the server calculates the real amount
 /* ================================= */
 let sb=null,PK=[],sel=0,LASTCMD='';
@@ -133,9 +133,13 @@ async function admin(){
  <td>${esc(r.address)}<br><span class="m">${esc(r.preferred)} ${esc(r.package_interest)} ${esc(r.notes)}</span></td>
  <td><span class="tag ${r.status==='installed'?'ok':'no'}">${esc(r.status)}</span>${r.installed_at?'<br><span class="m">'+fmt(r.installed_at)+'</span>':''}</td>
  <td><button class="b s" onclick="setInstall(${r.id},'contacted')">Contacted</button> <button class="b s" onclick="setInstall(${r.id},'scheduled')">Scheduled</button> <button class="b" onclick="setInstall(${r.id},'installed')">Installed</button> <button class="b s" onclick="delInstall(${r.id})">Delete</button></td></tr>`).join('')||'<tr><td colspan=4 class="m">None</td></tr>'}</table></div></div>
+ <div class="card"><h2>1. Prepare modems for installation (PPPoE logins + 7-day trial)</h2><p class="m">Makes a random PPPoE password for every modem that has none, saves it here, and gives you the router commands. Paste them in Winbox New Terminal once. The PPPoE <b>user name is the modem MAC</b>. The 7 days start when the modem first connects. The installer sees the user name and password on the installer page after scanning the modem.</p>
+ <div class="row"><button class="b" onclick="prepPppoe(false)">Prepare new modems</button><button class="b s" onclick="prepPppoe(true)">Show script for ALL modems</button></div>
+ <textarea id="pcmd" rows="6" readonly style="display:none;margin-top:8px"></textarea><div class="row"><button class="b s" id="pcp" style="display:none" onclick="navigator.clipboard&&navigator.clipboard.writeText($('#pcmd').value);this.textContent='Copied'">Copy</button><button class="b s" id="pdl" style="display:none" onclick="dlRsc()">Download .rsc file</button></div></div>
+ <div class="card"><h2>2. Reminders (WhatsApp to the customer)</h2><p class="m">Customers whose time ends within 36 hours, and customers who have been off for 1, 3, 6 or 12 months. Press WhatsApp: the message is already typed to that customer, you just press send.</p><div id="rem"></div></div>
  <div class="card"><h2>Installers (${instl.length})</h2><p class="m">Installers use <b>${esc(base)}#/installer</b>. They can only register modems and customer details. Step 1: add their email here. Step 2: create the same email + a password in Supabase (Authentication, Users, Add user).</p>
- <div class="row"><input id="ie" type="email" placeholder="Installer email" style="flex:1;margin:0"><button class="b" onclick="addInstaller()">Add installer</button></div>
- ${instl.map(x=>`<div class="row" style="border-bottom:1px solid var(--b);padding:6px 0"><span style="flex:1">${esc(x.email)}</span><button class="b s" onclick="delInstaller('${esc(x.email)}')">Remove</button></div>`).join('')}</div>
+ <div class="row"><input id="ine" placeholder="Installer name" style="flex:1;margin:0;min-width:120px"><input id="ie" type="email" placeholder="Installer email" style="flex:1;margin:0;min-width:160px"><button class="b" onclick="addInstaller()">Add installer</button></div>
+ ${instl.map(x=>`<div class="row" style="border-bottom:1px solid var(--b);padding:6px 0"><span style="flex:1"><b>${esc(x.name||"(no name)")}</b> &middot; ${esc(x.email)}</span><button class="b s" onclick="delInstaller('${esc(x.email)}')">Remove</button></div>`).join('')}</div>
  <div class="card"><h2>Add modem units</h2><p><a class="b" href="#/register">Register modems one by one: scan + customer name, contact, unit no.</a></p><textarea id="sn" rows="4" placeholder="One modem per line: MAC, unit no, name, phone&#10;e.g. AA:BB:CC:DD:EE:FF, A-12-03, Ali, 0123456789&#10;(only the MAC is required)"></textarea><button class="b" onclick="addUnit()">Add &amp; make QR</button> <button class="b s" onclick="printLabels()">Print all QR labels</button>
  <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--b)"><h2>Capture MACs by scanning (bulk)</h2>
  <p class="m">Scan the MAC barcodes or QR on the modem boxes / carton label. Each MAC is added to the box above automatically (no duplicates). A USB or Bluetooth barcode scanner also works: click in the box above and scan, it types the MAC for you.</p>
@@ -148,17 +152,43 @@ async function admin(){
  <p class="m">The QR code uses the modem MAC address (any format is accepted). Unit no., name and phone can also be added or edited later in the unit list below.</p></div>
  <div class="card"><h2>Units (${units.length})</h2><input id="us" placeholder="Search MAC / unit / name / phone" oninput="filterUnits()"><p class="m">Router sync: ${units.reduce((m,u)=>u.synced_at&&u.synced_at>m?u.synced_at:m,'')?fmt(units.reduce((m,u)=>u.synced_at&&u.synced_at>m?u.synced_at:m,'')):'not yet'}</p>
  ${units.map(u=>`<div class="row ur" data-s="${esc((u.serial+' '+(u.unit_no||'')+' '+(u.cust_name||'')+' '+(u.cust_phone||'')).toLowerCase())}" style="border-bottom:1px solid var(--b);padding:8px 0"><div id="q-${esc(u.serial)}"></div><div style="flex:1"><b>${esc(u.serial)}</b>
- <span class="tag ${(u.activated&&!u.started)||(u.expires_at&&new Date(u.expires_at)>new Date())?'ok':'no'}">${u.activated&&!u.started?'Paid, waiting to start':u.expires_at&&new Date(u.expires_at)>new Date()?'Active':'Inactive'}</span><br><span class="m">Expiry: ${fmt(u.expires_at)} &middot; Referrals: ${u.refs}${u.modem_sn?' &middot; SN '+esc(u.modem_sn):''}${u.installed_at?' &middot; Installed '+fmt(u.installed_at)+(u.rebate_used?' (rebate used)':''):''}</span><br>
- <span class="row" style="margin:4px 0"><input id="un-${esc(u.serial)}" placeholder="Unit no." value="${esc(u.unit_no||'')}" style="width:110px;margin:0"><input id="nm-${esc(u.serial)}" placeholder="Name" value="${esc(u.cust_name||'')}" style="width:150px;margin:0"><input id="ph-${esc(u.serial)}" placeholder="Phone" value="${esc(u.cust_phone||'')}" style="width:130px;margin:0"><button class="b s" onclick="saveDet('${esc(u.serial)}')">Save details</button></span><br><input type="datetime-local" id="d-${esc(u.serial)}" style="width:auto"> <button class="b s" onclick="setExp('${esc(u.serial)}')">Set expiry (manual)</button><br>
- <button class="b s" onclick="showCmd('${esc(u.serial)}')">Router command (last package)</button> <button class="b s" onclick="setInstalled('${esc(u.serial)}')">Installation confirmed</button> <button class="b s" onclick="dl('${esc(u.serial)}')">Download QR</button> <button class="b s" onclick="delUnit('${esc(u.serial)}')">Delete</button></div></div>`).join('')}</div>`;
+ <span class="tag ${(u.activated&&!u.started)||(u.expires_at&&new Date(u.expires_at)>new Date())?'ok':'no'}">${u.activated&&!u.started?'Paid, waiting to start':u.expires_at&&new Date(u.expires_at)>new Date()?'Active':'Inactive'}</span><br><span class="m">Expiry (from router): ${fmt(u.expires_at)} &middot; Referrals: ${u.refs}${u.modem_sn?' &middot; SN '+esc(u.modem_sn):''}${u.installed_at?' &middot; Installed '+fmt(u.installed_at)+(u.rebate_used?' (rebate used)':''):''}</span><br>
+ <span class="row" style="margin:4px 0"><input id="un-${esc(u.serial)}" placeholder="Unit no." value="${esc(u.unit_no||'')}" style="width:110px;margin:0"><input id="nm-${esc(u.serial)}" placeholder="Name" value="${esc(u.cust_name||'')}" style="width:150px;margin:0"><input id="ph-${esc(u.serial)}" placeholder="Phone" value="${esc(u.cust_phone||'')}" style="width:130px;margin:0"><button class="b s" onclick="saveDet('${esc(u.serial)}')">Save details</button></span><br><span class="m">PPPoE login: <b>${esc(u.serial)}</b> / <b>${esc(u.pppoe_pass||'not prepared')}</b> &middot; Installer: <b>${esc(u.installed_by||'-')}</b>${u.install_done_at?' &middot; Done '+fmt(u.install_done_at):''} &middot; RM330: <b style="color:${u.setup_paid_at?'#16a34a':(u.installed_at?'#dc2626':'inherit')}">${u.setup_paid_at?'received '+fmt(u.setup_paid_at):(u.installed_at?'NOT received yet - please check':'not received')}</b></span><br>
+ <button class="b s" onclick="showCmd('${esc(u.serial)}')">Router command (last package)</button> ${u.installed_at?'':`<button class="b s" onclick="setInstalled('${esc(u.serial)}')">Installation confirmed</button> `}<button class="b s" onclick="setupPaid('${esc(u.serial)}')">RM330 received</button> <button class="b s" onclick="billWa('${esc(u.serial)}')">WhatsApp bill</button> <button class="b s" onclick="dl('${esc(u.serial)}')">Download QR</button> <button class="b s" onclick="delUnit('${esc(u.serial)}')">Delete</button></div></div>`).join('')}</div>`;
+ remList(units)
  units.forEach(u=>new QRCode(document.getElementById('q-'+u.serial),{text:base+'#/u/'+encodeURIComponent(u.serial),width:110,height:110}))}
-async function addInstaller(){const e=$('#ie').value.trim().toLowerCase();if(!/^\S+@\S+\.\S+$/.test(e))return alert('Enter a valid email');const{error}=await sb.from('installers').insert({email:e});error?alert(error.message):admin()}
+async function addInstaller(){const e=$('#ie').value.trim().toLowerCase();if(!/^\S+@\S+\.\S+$/.test(e))return alert('Enter a valid email');const nm=($('#ine').value||'').trim();if(!nm)return alert('Enter the installer name');const{error}=await sb.from('installers').insert({email:e,name:nm});error?alert(error.message):admin()}
 async function delInstaller(e){if(!confirm('Remove installer '+e+'? Also delete their login in Supabase (Authentication, Users).'))return;await sb.from('installers').delete().eq('email',e);admin()}
 async function setInstall(id,st){const u={status:st};if(st==='installed')u.installed_at=new Date().toISOString();const{error}=await sb.from('install_requests').update(u).eq('id',id);if(error)alert(error.message);admin()}
 async function delInstall(id){if(!confirm('Delete this request?'))return;await sb.from('install_requests').delete().eq('id',id);admin()}
 async function setInstalled(k){if(!confirm('Confirm installation for '+k+' and start the 7-day RM80 rebate window now?'))return;const{error}=await sb.from('units').update({installed_at:new Date().toISOString()}).eq('serial',k);if(error)alert(error.message);admin()}
 async function login(){const{error}=await sb.auth.signInWithPassword({email:$('#em').value,password:$('#pw').value});error?alert(error.message):admin()}
 async function logout(){await sb.auth.signOut();admin()}
+
+/* ---------- install flow: PPPoE prep, bill, reminders ---------- */
+function rndPw(n){const A='abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';return Array.from(crypto.getRandomValues(new Uint8Array(n)),b=>A[b%A.length]).join('')}
+function rscLines(u){const n=u.serial,p=u.pppoe_pass,T=CFG.trial;return [
+ `:if ([:len [/user-manager user find where name="${n}"]]=0) do={/user-manager user add name="${n}" password="${p}"}`,
+ `:if ([:len [/user-manager user-profile find where user="${n}"]]=0) do={/user-manager user-profile add user="${n}" profile="${T}"}`]}
+async function prepPppoe(all){const{data,error}=await sb.from('units').select('serial,pppoe_pass').order('created_at');if(error)return alert(error.message);
+ let rows=data||[];const fresh=rows.filter(u=>!u.pppoe_pass);
+ for(const u of fresh){u.pppoe_pass=rndPw(10);const{error:e}=await sb.from('units').update({pppoe_pass:u.pppoe_pass}).eq('serial',u.serial);if(e)return alert(e.message)}
+ rows=all?rows:fresh;if(!rows.length)return alert('Every modem already has a PPPoE password. Use "Show script for ALL modems" if you need the commands again.');
+ const txt=[':do {/user-manager profile add name='+CFG.trial+' validity=7d starts-when=first-auth} on-error={}'].concat(...rows.map(rscLines)).join('\n');
+ const t=$('#pcmd');t.value=txt;t.style.display='';t.rows=Math.min(14,txt.split('\n').length+1);$('#pcp').style.display=$('#pdl').style.display='';$('#pcp').textContent='Copy';
+ alert(fresh.length+' new password(s) saved. Now press Copy and paste the commands into Winbox, New Terminal.')}
+function dlRsc(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([$('#pcmd').value+'\n'],{type:'text/plain'}));a.download='fastcomm-modems.rsc';a.click()}
+async function setupPaid(k){if(!confirm('Mark RM250 deposit + RM80 installation as RECEIVED for '+k+'?'))return;const{error}=await sb.from('units').update({setup_paid_at:new Date().toISOString()}).eq('serial',k);if(error)alert(error.message);admin()}
+function billText(r){const base=location.href.split('#')[0],pay=new URL(CFG.qrImg,location.href).href;
+ return `Hi ${r.name||''}, thank you for choosing ${CFG.accName}. Your internet is installed and your 7-day free trial has started.\n\nBILL (Unit ${r.unit||r.serial})\nModem deposit (refundable): RM250\nInstallation fee: RM80\nTotal: RM330\n\nPlease pay by scanning this QR (account name shown: It World Solution): ${pay}\nPayment remark: ${r.serial}\nThen send us the payment screenshot.\n\nYour account page: ${base}#/u/${encodeURIComponent(r.serial)}`}
+function waTo(phone,text){return wa(phone)+'?text='+encodeURIComponent(text)}
+async function billWa(k){const{data:u}=await sb.from('units').select('serial,unit_no,cust_name,cust_phone').eq('serial',k).single();if(!u||!u.cust_phone)return alert('Save the customer phone first.');window.open(waTo(u.cust_phone,billText({serial:u.serial,unit:u.unit_no,name:u.cust_name})),'_blank')}
+function remList(units){const e=$('#rem');if(!e)return;const now=Date.now(),base=location.href.split('#')[0],rows=[];
+ for(const u of units){if(!u.expires_at||!u.started||!u.cust_phone)continue;const ex=new Date(u.expires_at).getTime(),link=base+'#/u/'+encodeURIComponent(u.serial),nm=u.cust_name||'';
+  if(ex>now&&ex-now<=36*3600e3)rows.push({k:0,u,label:'Ends '+fmt(u.expires_at),txt:`Hi ${nm}, your ${CFG.biz} (${u.unit_no||u.serial}) ends on ${fmt(u.expires_at)}. To keep the internet running, top up any time here: ${link}\nThank you! - ${CFG.accName}`});
+  else if(ex<=now){const mo=(now-ex)/(30.44*86400e3),b=mo>=12?12:mo>=6?6:mo>=3?3:mo>=1?1:0;if(b)rows.push({k:b,u,label:'Off '+b+'+ month'+(b>1?'s':''),txt:`Hi ${nm}, we miss you! Your ${CFG.biz} (${u.unit_no||u.serial}) has been off for about ${b} month${b>1?'s':''}. Top up here and you are back online: ${link}\n- ${CFG.accName}`})}}
+ rows.sort((a,b)=>a.k-b.k);
+ e.innerHTML=rows.map(r=>`<div class="row" style="border-bottom:1px solid var(--b);padding:6px 0"><div style="flex:1"><b>${esc(r.u.cust_name||r.u.serial)}</b> ${esc(r.u.unit_no||'')}<br><span class="m">${esc(r.label)} &middot; ${esc(r.u.cust_phone)}</span></div><a class="b s" target="_blank" href="${esc(waTo(r.u.cust_phone,r.txt))}">WhatsApp</a></div>`).join('')||'<span class="m">Nobody to remind right now.</span>'}
 
 /* ---------- password reset / change ---------- */
 async function forgotPw(id){const e=($('#'+id).value||'').trim();if(!e)return alert('Type your email in the Email box first, then press Forgot password.');
@@ -259,13 +289,18 @@ async function register(inst){
  <div class="card"><h2>2. Customer details</h2>
  <input id="rm" placeholder="Modem MAC (scanned or typed)" oninput="regType()" autocapitalize="characters">
  <input id="ru" placeholder="Unit number, e.g. A-12-03"><input id="rn" placeholder="Customer name"><input id="rp" type="tel" placeholder="Contact / WhatsApp no.">
- <div class="row"><button class="b" id="rsv" onclick="regSave()">Save &amp; next</button><button class="b s" onclick="regClear()">Clear</button></div></div>
+ <div id="rcred" class="m" style="margin:8px 0"></div>
+ <div class="row"><button class="b" id="rsv" onclick="regSave()">Save &amp; next</button><button class="b" id="rdn" onclick="regDone()" style="background:#16a34a">Installation done</button><button class="b s" onclick="regClear()">Clear</button></div></div>
+ <div id="rbill"></div>
  <div class="card"><h2>Saved in this session (<span id="rcnt">${REG.list.length}</span>)</h2><div id="rlist"></div></div>`;
  regList()}
+function regCred(d){const e=$('#rcred');if(!e)return;if(!d||!d.exists){e.innerHTML='';return}
+ if(!d.pppoe_pass){e.innerHTML='<b style="color:#b45309">No PPPoE password prepared for this modem. Ask the admin to run "Prepare modems".</b>';return}
+ e.innerHTML=`<div class="card" style="background:#f0f9ff;margin:0"><b>Enter in the modem (PPPoE):</b><br>User name: <b style="font-size:18px">${esc(d.pppoe_user)}</b><br>Password: <b style="font-size:18px">${esc(d.pppoe_pass)}</b><br>${d.started?'<span style="color:#16a34a">Modem is online. Trial runs until '+fmt(d.expires_at)+'.</span>':'<span>Not online yet. Status updates within 5 minutes after it connects.</span>'}${d.installed_by?'<br>Installer: '+esc(d.installed_by):''}</div>`}
 function regList(){const e=$('#rlist');if(!e)return;e.innerHTML=REG.list.map((x,i)=>`<div class="row" style="border-bottom:1px solid var(--b);padding:6px 0"><div style="flex:1"><b>${esc(x.serial)}</b><br><span class="m">${esc([x.unit_no,x.cust_name,x.cust_phone].filter(Boolean).join(' · '))}</span></div><button class="b s" onclick="printSome([REG.list[${i}].serial])">Print QR label</button></div>`).join('')||'<span class="m">None yet</span>';const c=$('#rcnt');if(c)c.textContent=REG.list.length}
 function regMsg(t){const e=$('#rs');if(e)e.textContent=t}
 async function regFill(mac){REG.mac=mac;$('#rm').value=mac;beep();SC.pause=true;
- const{data:d0}=await sb.rpc('staff_lookup',{p_mac:mac}),data=d0&&d0.exists&&!d0.locked?d0:null;
+ const{data:d0}=await sb.rpc('staff_lookup',{p_mac:mac}),data=d0&&d0.exists&&!d0.locked?d0:null;regCred(data);
  if(d0&&d0.locked){$('#ru').value=$('#rn').value=$('#rp').value='';return regMsg('Captured '+mac+'. This modem is already in use by a customer. Ask the admin to change it.')}
  if(data){$('#ru').value=data.unit_no||'';$('#rn').value=data.cust_name||'';$('#rp').value=data.cust_phone||'';regMsg('Captured '+mac+'. This modem is already registered: you are editing its details.')}
  else regMsg('Captured '+mac+'. Now type the customer details and press Save.');
@@ -281,11 +316,18 @@ async function regSnap(){const v=$('#rv');SC.pause=true;regMsg('Taking a sharp p
 async function regFile(f){if(!f)return;regMsg('Reading photo …');try{const c=await readAll(toCanvas(await createImageBitmap(f),3000),true),ms=[...new Set(c.flatMap(macFrom))];
  if(ms.length===1)await regFill(ms[0]);else regMsg(ms.length?'More than one modem code in the photo. Use a photo of ONE modem.':'No code read in that photo. Try a closer, sharper photo or type the MAC.')}catch(e){regMsg('Could not read that photo.')}}
 function regType(){const v=normId($('#rm').value);REG.mac=v}
-function regClear(){['rm','ru','rn','rp'].forEach(i=>$('#'+i).value='');REG.mac='';SC.pause=false;REG.hit={};regMsg(SC.run?'Aim at ONE modem barcode or QR.':'Point the camera at ONE modem barcode or QR. Or type the MAC below.')}
-async function regSave(){const mac=normId($('#rm').value);if(!/^([0-9A-F]{2}-){5}[0-9A-F]{2}$/.test(mac))return alert('Please scan or type a valid MAC address (12 letters/numbers, 0-9 and A-F).');
+function regClear(){['rm','ru','rn','rp'].forEach(i=>$('#'+i).value='');regCred(null);REG.mac='';SC.pause=false;REG.hit={};regMsg(SC.run?'Aim at ONE modem barcode or QR.':'Point the camera at ONE modem barcode or QR. Or type the MAC below.')}
+async function regSave(keep){const mac=normId($('#rm').value);if(!/^([0-9A-F]{2}-){5}[0-9A-F]{2}$/.test(mac))return alert('Please scan or type a valid MAC address (12 letters/numbers, 0-9 and A-F).');
  const v=i=>$('#'+i).value.trim()||null,un=v('ru'),nm=v('rn'),ph=v('rp');
- const b=$('#rsv');b.disabled=true;const{error}=await sb.rpc('staff_register',{p_mac:mac,p_unit:un,p_name:nm,p_phone:ph});b.disabled=false;if(error)return alert(error.message);
- const i=REG.list.findIndex(x=>x.serial===mac);const rec={serial:mac,unit_no:un,cust_name:nm,cust_phone:ph};if(i>=0)REG.list.splice(i,1);REG.list.unshift(rec);regList();regClear();regMsg('Saved '+mac+'. Next modem please.')}
+ const b=$('#rsv');b.disabled=true;const{error}=await sb.rpc('staff_register',{p_mac:mac,p_unit:un,p_name:nm,p_phone:ph});b.disabled=false;if(error){alert(error.message);return null}
+ const i=REG.list.findIndex(x=>x.serial===mac);const rec={serial:mac,unit_no:un,cust_name:nm,cust_phone:ph};if(i>=0)REG.list.splice(i,1);REG.list.unshift(rec);regList();if(keep)return rec;regClear();regMsg('Saved '+mac+'. Next modem please.');return rec}
+async function regDone(){const mac=normId($('#rm').value);if(!mac)return alert('Scan the modem first.');
+ if(!$('#rn').value.trim()||!$('#rp').value.trim())return alert('Please type the customer name and contact number first.');
+ const rec=await regSave(true);if(!rec)return;
+ const{error}=await sb.rpc('staff_done',{p_mac:mac});if(error)return alert(error.message);
+ const r={serial:mac,unit:rec.unit_no,name:rec.cust_name},t=billText(r);
+ $('#rbill').innerHTML=`<div class="card"><h2>Installation done. Send the bill</h2><p class="m">The admin has been told and the 7-day RM80 rebate window has started. Show the customer the internet is working, then send the RM330 bill to their WhatsApp.</p><a class="b" target="_blank" href="${esc(waTo(rec.cust_phone,t))}">Send bill on WhatsApp</a> <button class="b s" onclick="regClear();$('#rbill').innerHTML=''">Next modem</button></div>`;
+ $('#rbill').scrollIntoView({behavior:'smooth'})}
 async function addUnit(){const rows=$('#sn').value.split('\n').map(l=>l.split(',').map(x=>x.trim())).filter(r=>r[0]);if(!rows.length)return alert('Enter at least one MAC address');
  const out=[];for(const r of rows){const id=normId(r[0]);if(!/^[A-Za-z0-9_-]{3,40}$/.test(id))return alert('Not a valid MAC address: '+r[0]);const o={serial:id,unit_no:r[1]||null,cust_name:r[2]||null,cust_phone:r[3]||null};if(SNMAP[id])o.modem_sn=SNMAP[id];out.push(o)}
  const{error}=await sb.from('units').insert(out);error?alert(error.message):admin()}
@@ -300,19 +342,18 @@ function printSome(ks){if(!ks.length)return alert('No units yet');
 async function delUnit(k){if(!confirm('Delete '+k+' and its payments?'))return;const{error}=await sb.from('units').delete().eq('serial',k);if(error)alert(error.message);admin()}
 function umcmd(name,prof){return `/user-manager user-profile add user="${name}" profile="${prof}"`}
 async function showCmd(k){const[{data:u},{data:ps}]=await Promise.all([sb.from('units').select('unit_no').eq('serial',k).single(),sb.from('payments').select('pkg_idx').eq('serial',k).eq('status','approved').order('decided_at',{ascending:false}).limit(1)]);
- if(!ps||!ps.length)return alert('No approved payment for this unit yet.');LASTCMD=umcmd((u&&u.unit_no)||k,CFG.prof[ps[0].pkg_idx]);admin();window.scrollTo(0,0)}
+ if(!ps||!ps.length)return alert('No approved payment for this unit yet.');LASTCMD=umcmd(k,CFG.prof[ps[0].pkg_idx]);admin();window.scrollTo(0,0)}
 async function approve(id){
  const{data:p}=await sb.from('payments').select('serial,pkg_idx').eq('id',id).single();if(!p)return alert('Payment not found');
  const g=async()=>{const{data}=await sb.from('units').select('serial,unit_no,refs');return data||[]};
  const before=await g();
  const{error}=await sb.rpc('approve_payment',{p_id:id});if(error){alert(error.message);return admin()}
- const after=await g(),nm=x=>x.unit_no||x.serial,me=after.find(x=>x.serial===p.serial)||{serial:p.serial};
+ const after=await g(),nm=x=>x.serial,me=after.find(x=>x.serial===p.serial)||{serial:p.serial};
  const cmds=[umcmd(nm(me),CFG.prof[p.pkg_idx])];
  const bump=after.find(a=>{const b=before.find(x=>x.serial===a.serial);return b&&a.refs>b.refs});
  if(bump){cmds.push(umcmd(nm(bump),CFG.bonus),umcmd(nm(me),CFG.bonus))}
  LASTCMD=cmds.join('\n');admin();window.scrollTo(0,0)}
 async function reject(id){if(!confirm('Reject this payment?'))return;await sb.from('payments').update({status:'rejected',decided_at:new Date().toISOString()}).eq('id',id);admin()}
-async function setExp(k){const v=document.getElementById('d-'+k).value;if(!v)return;await sb.from('units').update({expires_at:new Date(v).toISOString(),activated:true,started:true}).eq('serial',k);admin()}
 function dl(k){const cv=document.querySelector('#q-'+CSS.escape(k)+' canvas'),a=document.createElement('a');a.href=cv.toDataURL('image/png');a.download='QR-'+k+'.png';a.click()}
 if(/type=recovery/.test(location.hash)){window.RECOV=true;window.RECOV_BACK='#/admin'}
 if(sb)sb.auth.onAuthStateChange((ev)=>{if(ev==='PASSWORD_RECOVERY'){window.RECOV=true;window.RECOV_BACK=window.RECOV_BACK||'#/admin';pwForm(window.RECOV_BACK)}});
