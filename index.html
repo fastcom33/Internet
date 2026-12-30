@@ -8,8 +8,8 @@
 <script src="https://cdn.jsdelivr.net/npm/barcode-detector@3/dist/iife/ponyfill.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
 <style>
-:root{--bg:#f6f7fb;--c:#fff;--t:#1b1f2a;--m:#6b7280;--p:#2563eb;--b:#e5e7eb}
-@media(prefers-color-scheme:dark){:root{--bg:#12141a;--c:#1c1f28;--t:#eef0f5;--m:#9aa1b0;--b:#2c303c}}
+:root{--bg:#e9edf4;--c:#fff;--t:#1b1f2a;--m:#5b6270;--p:#2563eb;--b:#d0d5dd;--ib:#8b93a3}
+@media(prefers-color-scheme:dark){:root{--bg:#12141a;--c:#1c1f28;--t:#eef0f5;--m:#9aa1b0;--b:#2c303c;--ib:#6b7385}}
 *{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--t)}
 .w{max-width:720px;margin:0 auto;padding:16px}
 .card{background:var(--c);border:1px solid var(--b);border-radius:12px;padding:16px;margin:12px 0}
@@ -26,6 +26,17 @@ input,textarea,select{width:100%;padding:9px;border:1px solid var(--b);border-ra
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 
 .w.wide{max-width:1120px}
+.sn{display:inline-block;width:26px;height:26px;line-height:26px;text-align:center;border-radius:50%;background:var(--p);color:#fff;font-size:.9rem;margin-right:8px}
+.step{border-left:5px solid var(--p)}.lb{display:block;font-size:.85rem;color:var(--m);font-weight:600}.lb input{margin-top:3px;font-weight:400;color:var(--t)}
+.cred{background:#eaf1ff;border:2px solid var(--p);border-radius:10px;padding:12px}.cred b{font-size:1.5rem;letter-spacing:.03em;color:var(--t);word-break:break-all}
+@media(prefers-color-scheme:dark){.cred{background:#1f2a40}}
+button.big.b{width:100%;font-size:1.15rem;padding:16px}
+
+.card{box-shadow:0 1px 4px rgba(16,24,40,.12)}
+input,textarea,select{border:1.5px solid var(--ib)!important;background:var(--c)!important}
+button.s,a.s,label.s{border:1.5px solid var(--ib)!important;font-weight:600}
+.ul .r{border-bottom-color:var(--ib)}.dp{background:#eaf1ff;border:1px solid #b6ccf5}
+@media(prefers-color-scheme:dark){.dp{background:#1f2a40;border-color:#34457a}}
 .top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin:4px 0 12px}.top h1{margin:0}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:8px 0 14px}
 .stat{background:var(--c);border:1px solid var(--b);border-radius:12px;padding:12px;text-align:left;cursor:pointer;color:var(--t);font:inherit}
@@ -326,24 +337,28 @@ async function register(inst){
  const{data:role}=await sb.rpc('my_role');
  if(role!=='admin'&&role!=='installer'){$('#app').innerHTML=`<h1>No access</h1><div class="card"><p>This login is not allowed to register modems. Please ask the admin.</p><button class="b s" onclick="sb.auth.signOut().then(()=>register(${inst}))">Logout</button></div>`;return}
  REG.inst=inst||role==='installer';
- $('#app').innerHTML=`<h1>${REG.inst?'Installer: register modem':'Register modem'}</h1><div class="row">${REG.inst?'':'<a class="b s" href="#/admin">Back to admin</a>'}<button class="b s" onclick="camStop();pwForm(REG.inst?'#/installer':'#/register')">Change password</button><button class="b s" onclick="camStop();sb.auth.signOut().then(()=>register(${!!REG.inst}))">Logout</button></div>
- <div class="card"><h2>1. Scan the modem</h2>
+ const who=(session.user&&session.user.email)||'';
+ $('#app').innerHTML=`<div class="top"><div><h1>${REG.inst?'Installer':'Register modem'}</h1><span class="m">${who?'Logged in as '+esc(who):''}</span></div><div class="row">${REG.inst?'':'<a class="b s" href="#/admin">Back to admin</a>'}<button class="b s" onclick="camStop();pwForm(REG.inst?'#/installer':'#/register')">Change password</button><button class="b s" onclick="camStop();sb.auth.signOut().then(()=>register(${!!REG.inst}))">Logout</button></div></div>
+ <div class="card step"><h2><span class="sn">1</span>Scan the modem</h2>
  <div class="row"><button class="b" id="rcam" onclick="regCam()">Start camera</button><button class="b s" id="rsnap" onclick="regSnap()" style="display:none">Take sharp photo</button><label class="b s" style="cursor:pointer">From photo<input type="file" accept="image/*" hidden onchange="regFile(this.files[0]);this.value=''"></label></div>
  <video id="rv" playsinline muted style="width:100%;border-radius:10px;margin-top:8px;display:none"></video>
  <p class="m" id="rs">Point the camera at ONE modem barcode or QR. Or type the MAC below.</p>
- <input id="rpf" placeholder="Only accept MACs starting with (optional, e.g. 60156F)"></div>
- <div class="card"><h2>2. Customer details</h2>
- <input id="rm" placeholder="Modem MAC (scanned or typed)" oninput="regType()" autocapitalize="characters">
- <input id="ru" placeholder="Unit number, e.g. A-12-03"><input id="rn" placeholder="Customer name"><input id="rp" type="tel" placeholder="Contact / WhatsApp no.">
- <div id="rcred" class="m" style="margin:8px 0"></div>
- <div class="row"><button class="b" id="rsv" onclick="regSave()">Save &amp; next</button><button class="b" id="rdn" onclick="regDone()" style="background:#16a34a">Installation done</button><button class="b s" onclick="regClear()">Clear</button></div></div>
+ <label class="lb">Modem MAC (scanned or typed)<input id="rm" placeholder="60-15-6F-..." oninput="regType()" autocapitalize="characters"></label>
+ <details class="m"><summary>Advanced</summary><input id="rpf" placeholder="Only accept MACs starting with (optional, e.g. 60156F)"></details></div>
+ <div class="card step"><h2><span class="sn">2</span>Customer details</h2>
+ <div class="fl"><label class="lb">Unit number<input id="ru" placeholder="e.g. A-12-03"></label><label class="lb">Customer name<input id="rn" placeholder="Full name"></label><label class="lb">Contact / WhatsApp no.<input id="rp" type="tel" placeholder="e.g. 0123456789"></label></div>
+ <div class="row" style="margin-top:6px"><button class="b" id="rsv" onclick="regSave()">Save details</button><button class="b s" onclick="regClear()">Clear</button></div></div>
+ <div class="card step"><h2><span class="sn">3</span>Type these into the customer's modem (PPPoE)</h2><div id="rcred" class="m"><span class="m">Scan the modem first. The PPPoE user name and password will show here.</span></div></div>
+ <div class="card step"><h2><span class="sn">4</span>When the internet works</h2><p class="m">Show the customer the internet is working, then press the green button. The admin is told, the RM80 rebate window starts, and you can send the RM330 bill to the customer's WhatsApp.</p>
+ <button class="b ok big" id="rdn" onclick="regDone()">Installation done</button></div>
  <div id="rbill"></div>
- <div class="card"><h2>Saved in this session (<span id="rcnt">${REG.list.length}</span>)</h2><div id="rlist"></div></div>`;
+ <div class="card"><h2>Done in this session (<span id="rcnt">${REG.list.length}</span>)</h2><div id="rlist"></div></div>`;
  regList()}
-function regCred(d){const e=$('#rcred');if(!e)return;if(!d||!d.exists){e.innerHTML='';return}
+function regCred(d){const e=$('#rcred');if(!e)return;if(!d||!d.exists){e.innerHTML='<span class="m">Scan the modem first. The PPPoE user name and password will show here.</span>';return}
  if(!d.pppoe_pass){e.innerHTML='<b style="color:#b45309">No PPPoE password prepared for this modem. Ask the admin to run "Prepare modems".</b>';return}
- e.innerHTML=`<div class="card" style="background:#f0f9ff;margin:0"><b>Enter in the modem (PPPoE):</b><br>User name: <b style="font-size:18px">${esc(d.pppoe_user)}</b><br>Password: <b style="font-size:18px">${esc(d.pppoe_pass)}</b><br>${d.started?'<span style="color:#16a34a">Modem is online. Trial runs until '+fmt(d.expires_at)+'.</span>':'<span>Not online yet. Status updates within 5 minutes after it connects.</span>'}${d.installed_by?'<br>Installer: '+esc(d.installed_by):''}</div>`}
-function regList(){const e=$('#rlist');if(!e)return;e.innerHTML=REG.list.map((x,i)=>`<div class="row" style="border-bottom:1px solid var(--b);padding:6px 0"><div style="flex:1"><b>${esc(x.serial)}</b><br><span class="m">${esc([x.unit_no,x.cust_name,x.cust_phone].filter(Boolean).join(' · '))}</span></div><button class="b s" onclick="printSome([REG.list[${i}].serial])">Print QR label</button></div>`).join('')||'<span class="m">None yet</span>';const c=$('#rcnt');if(c)c.textContent=REG.list.length}
+ e.innerHTML=`<div class="cred"><div>User name</div><b>${esc(d.pppoe_user)}</b> <button class="b s sm" onclick="copyTxt('${esc(d.pppoe_user)}',this)">Copy</button><div style="margin-top:8px">Password</div><b>${esc(d.pppoe_pass)}</b> <button class="b s sm" onclick="copyTxt('${esc(d.pppoe_pass)}',this)">Copy</button></div>
+ <p style="margin:8px 0 0">${d.started?'<span class="tag ok">Modem is online</span> Trial runs until '+fmt(d.expires_at):'<span class="tag no">Not online yet</span> <span class="m">Status updates within 5 minutes after it connects.</span>'}${d.installed_by?'<br><span class="m">Installer: '+esc(d.installed_by)+'</span>':''}</p>`}
+function regList(){const e=$('#rlist');if(!e)return;e.innerHTML=REG.list.map((x,i)=>`<div class="row" style="border-bottom:1px solid var(--b);padding:8px 0"><div style="flex:1;min-width:180px"><b>${esc(x.serial)}</b>${x.done?' <span class="tag ok">Done</span>':' <span class="tag no">Saved, not done</span>'}<br><span class="m">${esc([x.unit_no,x.cust_name,x.cust_phone].filter(Boolean).join(' · '))}</span></div><button class="b s sm" onclick="printSome([REG.list[${i}].serial])">Print QR label</button></div>`).join('')||'<span class="m">None yet</span>';const c=$('#rcnt');if(c)c.textContent=REG.list.length}
 function regMsg(t){const e=$('#rs');if(e)e.textContent=t}
 async function regFill(mac){REG.mac=mac;$('#rm').value=mac;beep();SC.pause=true;
  const{data:d0}=await sb.rpc('staff_lookup',{p_mac:mac}),data=d0&&d0.exists&&!d0.locked?d0:null;regCred(data);
@@ -371,6 +386,7 @@ async function regDone(){const mac=normId($('#rm').value);if(!mac)return alert('
  if(!$('#rn').value.trim()||!$('#rp').value.trim())return alert('Please type the customer name and contact number first.');
  const rec=await regSave(true);if(!rec)return;
  const{error}=await sb.rpc('staff_done',{p_mac:mac});if(error)return alert(error.message);
+ const it=REG.list.find(x=>x.serial===mac);if(it)it.done=true;regList();
  const r={serial:mac,unit:rec.unit_no,name:rec.cust_name},t=billText(r);
  $('#rbill').innerHTML=`<div class="card"><h2>Installation done. Send the bill</h2><p class="m">The admin has been told and the 7-day RM80 rebate window has started. Show the customer the internet is working, then send the RM330 bill to their WhatsApp.</p><a class="b" target="_blank" href="${esc(waTo(rec.cust_phone,t))}">Send bill on WhatsApp</a> <button class="b s" onclick="regClear();$('#rbill').innerHTML=''">Next modem</button></div>`;
  $('#rbill').scrollIntoView({behavior:'smooth'})}
